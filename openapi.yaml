@@ -1,0 +1,341 @@
+openapi: 3.0.3
+info:
+  title: URL Shortener API
+  version: 1.0.0
+  description: |
+    Сервіс скорочення посилань.
+    Операції керування посиланнями розташовані під префіксом /api.
+    Перехід за коротким посиланням — окремий шлях /{code} поза API,
+    щоб коротка адреса лишалась короткою.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Локальний сервер у Docker
+
+security: []
+
+tags:
+  - name: Links
+    description: Керування короткими посиланнями
+  - name: Redirect
+    description: Перехід за коротким посиланням
+  - name: Health
+    description: Перевірка стану сервера
+
+paths:
+  /api/links:
+    post:
+      tags: [Links]
+      operationId: createLink
+      summary: Створити коротке посилання
+      description: |
+        Якщо alias не передано, сервіс генерує випадковий код із 7 символів.
+        Повторне скорочення тієї самої адреси створює нове посилання.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLinkRequest'
+            examples:
+              generated:
+                summary: Згенерований код
+                value:
+                  url: https://expressjs.com/en/5x/api.html
+              withAlias:
+                summary: Власний alias
+                value:
+                  url: https://expressjs.com/en/5x/api.html
+                  alias: express-docs
+      responses:
+        '201':
+          description: Посилання створено
+          headers:
+            Location:
+              description: Адреса створеного ресурсу
+              schema:
+                type: string
+                example: /api/links/aB3xK9p
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    get:
+      tags: [Links]
+      operationId: listLinks
+      summary: Отримати перелік усіх посилань
+      description: Посилання впорядковані від найновішого до найстарішого.
+      responses:
+        '200':
+          description: Перелік посилань (може бути порожнім)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Link'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/links/{code}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+
+    get:
+      tags: [Links]
+      operationId: getLink
+      summary: Отримати інформацію про посилання
+      responses:
+        '200':
+          description: Інформація про посилання
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    patch:
+      tags: [Links]
+      operationId: updateLink
+      summary: Змінити оригінальну адресу
+      description: |
+        Змінює лише поле url. Код, лічильник і дату створення
+        змінити не можна.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLinkRequest'
+      responses:
+        '200':
+          description: Посилання оновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    delete:
+      tags: [Links]
+      operationId: deleteLink
+      summary: Видалити посилання
+      responses:
+        '204':
+          description: Посилання видалено (тіла відповіді немає)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Перевірити стан сервера і бази даних
+      responses:
+        '200':
+          description: Сервер і база працюють
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: База даних недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: DB_UNAVAILABLE
+                  message: Database is not available
+
+  /{code}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+    get:
+      tags: [Redirect]
+      operationId: redirect
+      summary: Перейти за коротким посиланням
+      description: |
+        Збільшує лічильник переходів і перенаправляє на оригінальну адресу.
+        Використовується код 302: браузер не кешує його, тому кожен перехід
+        проходить через сервер і підраховується.
+      responses:
+        '302':
+          description: Перенаправлення на оригінальну адресу
+          headers:
+            Location:
+              description: Оригінальна адреса
+              schema:
+                type: string
+                format: uri
+                example: https://expressjs.com/en/5x/api.html
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    Code:
+      name: code
+      in: path
+      required: true
+      description: Короткий код посилання
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{3,32}$'
+        example: aB3xK9p
+
+  schemas:
+    CreateLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          $ref: '#/components/schemas/TargetUrl'
+        alias:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{3,32}$'
+          description: |
+            Власний короткий код (необов'язково). Слова api, docs, health
+            зарезервовані й недоступні.
+          example: express-docs
+
+    UpdateLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          $ref: '#/components/schemas/TargetUrl'
+
+    TargetUrl:
+      type: string
+      format: uri
+      maxLength: 2048
+      description: Абсолютна адреса з протоколом http або https
+      example: https://expressjs.com/en/5x/api.html
+
+    Link:
+      type: object
+      required: [code, url, shortUrl, clicks, createdAt]
+      properties:
+        code:
+          type: string
+          readOnly: true
+          example: aB3xK9p
+        url:
+          type: string
+          format: uri
+          example: https://expressjs.com/en/5x/api.html
+        shortUrl:
+          type: string
+          format: uri
+          readOnly: true
+          example: http://localhost:8080/aB3xK9p
+        clicks:
+          type: integer
+          minimum: 0
+          readOnly: true
+          example: 5
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-12-04T13:00:00.000Z'
+
+    Health:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          example: ok
+        database:
+          type: string
+          example: up
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Машинний код помилки
+              example: NOT_FOUND
+            message:
+              type: string
+              description: Пояснення для людини
+              example: Link 'aB3xK9p' not found
+
+  responses:
+    BadRequest:
+      description: Некоректний запит (не адреса, поганий формат коду чи alias, зайві поля)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Field 'url' must be an absolute http(s) URL
+    NotFound:
+      description: Посилання з таким кодом не існує
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: NOT_FOUND
+              message: Link 'aB3xK9p' not found
+    Conflict:
+      description: Alias уже зайнятий або зарезервований
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: ALIAS_TAKEN
+              message: Alias 'express-docs' is already taken
+    InternalError:
+      description: Внутрішня помилка сервера
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: Internal server error
