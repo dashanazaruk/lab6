@@ -1,5 +1,6 @@
 require('dotenv').config();
 
+const linksRouter = require('./routes/links');
 const express = require('express');
 const db = require('./db');
 const { notFoundHandler, errorHandler } = require('./errors');
@@ -13,6 +14,7 @@ const spec = YAML.parse(
 );
 
 app.use(express.json());
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
 
 app.get('/health', async (req, res) => {
   try {
@@ -24,7 +26,7 @@ app.get('/health', async (req, res) => {
     });
   }
 });
-
+app.use('/api/links', linksRouter);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
