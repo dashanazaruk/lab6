@@ -2,8 +2,16 @@ require('dotenv').config();
 
 const express = require('express');
 const db = require('./db');
-
+const { notFoundHandler, errorHandler } = require('./errors');
+const fs = require('fs');
+const path = require('path');
+const swaggerUi = require('swagger-ui-express');
+const YAML = require('yaml');
 const app = express();
+const spec = YAML.parse(
+  fs.readFileSync(path.join(__dirname, '..', 'openapi.yaml'), 'utf8')
+);
+
 app.use(express.json());
 
 app.get('/health', async (req, res) => {
@@ -17,7 +25,11 @@ app.get('/health', async (req, res) => {
   }
 });
 
+app.use(notFoundHandler);
+app.use(errorHandler);
+
 const port = Number(process.env.NODE_DOCKER_PORT) || 8080;
 app.listen(port, () => {
   console.log(`Server: http://localhost:${port}`);
+  console.log(`Docs:   http://localhost:${port}/docs`);
 });
