@@ -1,5 +1,6 @@
 require('dotenv').config();
 
+const redirectRouter = require('./routes/redirect');
 const linksRouter = require('./routes/links');
 const express = require('express');
 const db = require('./db');
