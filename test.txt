@@ -1,0 +1,141 @@
+# 1. GET /health -> 200 OK
+# Перевіряє, що сервер працює і підключений до бази даних. Відповідь: {"status":"ok","database":"up"}
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: */*'
+ 
+# 2. POST /api/links (автогенерація коду) -> 201 Created
+# Створює коротке посилання; сервер сам генерує 7-символьний код і повертає заголовок Location
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+"url":"https://expressjs.com"
+}'
+ 
+# 3. POST /api/links (власний alias) -> 201 Created
+# Створює коротке посилання з кодом, який запропонував користувач (node-docs)
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+"url":"https://nodejs.org","alias":"node-docs"
+}'
+ 
+# 4. POST /api/links (не адреса) -> 400 Bad Request
+# Намагається створити посилання з рядком, який не є адресою; сервер відхиляє запит
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+"url":"не адреса"
+}'
+ 
+# 5. POST /api/links (зайве поле) -> 400 Bad Request
+# Намагається передати поле clicks, яке формує лише сервер; сервер відхиляє невідоме поле
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+"url":"https://a.com","clicks":100
+}'
+ 
+# 6. POST /api/links (зайнятий alias) -> 409 Conflict
+# Намагається створити посилання з alias node-docs, який уже існує
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+"url":"https://a.com","alias":"node-docs"
+}'
+ 
+# 7. GET /api/links (список усіх посилань) -> 200 OK
+# Повертає масив усіх коротких посилань
+curl -X 'GET' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*'
+ 
+# 8. GET /api/links/{code} (існуюче посилання) -> 200 OK
+# Повертає інформацію про одне посилання: адресу, коротку адресу, дату створення, кількість переходів
+curl -X 'GET' \
+  'http://localhost:8080/api/links/node-docs' \
+  -H 'accept: */*'
+
+ 
+# 9. GET /api/links/{code} (неіснуюче посилання) -> 404 Not Found
+# Запитує посилання з кодом, якого немає в базі
+curl -X 'GET' \
+  'http://localhost:8080/api/links/abs' \
+  -H 'accept: */*'
+ 
+# 10. PATCH /api/links/{code} (оновлення URL) -> 200 OK
+# Змінює оригінальну адресу посилання node-docs; код, лічильник і дата створення не змінюються
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/node-docs' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+"url":"https://nodejs.org/en/docs"
+}'
+ 
+# 11. PATCH /api/links/{code} (невалідний URL) -> 400 Bad Request
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/node-docs' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+"url":"ftp://x.com"
+}'
+ 
+# 12. PATCH /api/links/{code} (неіснуюче посилання) -> 404 Not Found
+# Намагається змінити адресу посилання, якого немає в базі
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/abc' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+"url":"https://a.com"
+}'
+ 
+# 13. GET /{code} (неіснуючий редирект) -> 404 Not Found
+# Переходить за коротким посиланням, якого немає в базі
+curl -X 'GET' \
+  'http://localhost:8080/abs' \
+  -H 'accept: */*'
+ 
+# 14. GET /{code} (перехід за коротким посиланням) -> 302 Found
+curl -X 'GET' \
+  'http://localhost:8080/node-docs' \
+  -H 'accept: */*'
+
+ 
+# 15. DELETE /api/links/{code} (видалення) -> 204 No Content
+# Видаляє посилання, створене в тесті 2; відповідь без тіла
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/kkLYwU6' \
+  -H 'accept: */*'
+ 
+# 16. DELETE /api/links/{code} (повторне видалення) -> 404 Not Found
+# Намагається ще раз видалити те саме посилання, якого вже немає
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/kkLYwU6' \
+  -H 'accept: */*'
+ 
+# 17. GET /health (база зупинена) -> 503 Service Unavailable
+# Перевіряє стан сервера, коли база недоступна. Перед запитом: docker compose stop db
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: */*'
+ 
+# 18. GET /api/links (база зупинена) -> 500 Internal Server Error
+# Намагається отримати список посилань, коли база недоступна; сервер повертає внутрішню помилку.
+# Після запиту: docker compose start db
+curl -X 'GET' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*'
+ 
